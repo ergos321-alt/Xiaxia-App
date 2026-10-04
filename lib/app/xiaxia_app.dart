@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/config/core_connection_repository.dart';
 import '../design_system/xiaxia_theme.dart';
 import '../features/chat/chat_controller.dart';
+import '../features/reading/reading_controller.dart';
 import '../features/shell/app_shell.dart';
 
 class XiaxiaApp extends StatelessWidget {
@@ -10,11 +11,13 @@ class XiaxiaApp extends StatelessWidget {
     super.key,
     required this.chatController,
     required this.connectionRepository,
+    required this.readingController,
     this.themeMode = ThemeMode.system,
   });
 
   final ChatController chatController;
   final CoreConnectionRepository connectionRepository;
+  final ReadingController readingController;
   final ThemeMode themeMode;
 
   @override
@@ -28,6 +31,7 @@ class XiaxiaApp extends StatelessWidget {
       home: AppShell(
         chatController: chatController,
         connectionRepository: connectionRepository,
+        readingController: readingController,
       ),
     );
   }

@@ -15,6 +15,7 @@ void main() {
         XiaxiaApp(
           chatController: harness.controller,
           connectionRepository: harness.repository,
+          readingController: harness.readingController,
         ),
       );
       await tester.tap(find.byKey(const Key('nav-chat')));

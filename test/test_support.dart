@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xiaxia_app/core/api/core_client.dart';
 import 'package:xiaxia_app/core/api/core_models.dart';
@@ -6,6 +8,9 @@ import 'package:xiaxia_app/core/config/core_connection_repository.dart';
 import 'package:xiaxia_app/core/config/secure_token_store.dart';
 import 'package:xiaxia_app/core/persistence/conversation_store.dart';
 import 'package:xiaxia_app/features/chat/chat_controller.dart';
+import 'package:xiaxia_app/features/reading/reading_api.dart';
+import 'package:xiaxia_app/features/reading/reading_controller.dart';
+import 'package:xiaxia_app/features/reading/reading_models.dart';
 
 class TestHarness {
   TestHarness({
@@ -13,16 +18,19 @@ class TestHarness {
     required this.tokenStore,
     required this.repository,
     required this.controller,
+    required this.readingController,
   });
 
   final SharedPreferences preferences;
   final MemorySecureTokenStore tokenStore;
   final CoreConnectionRepository repository;
   final ChatController controller;
+  final ReadingController readingController;
 }
 
 Future<TestHarness> createHarness({
   CoreClientFactory? factory,
+  ReadingApi? readingApi,
   bool configured = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -53,12 +61,42 @@ Future<TestHarness> createHarness({
         ),
   );
   await controller.initialize();
+  final readingController = ReadingController(
+    api: readingApi ?? StubReadingApi(),
+    wakeDelays: const [Duration.zero],
+  );
   return TestHarness(
     preferences: preferences,
     tokenStore: tokenStore,
     repository: repository,
     controller: controller,
+    readingController: readingController,
   );
+}
+
+class StubReadingApi implements ReadingApi {
+  StubReadingApi({this.books = const []});
+
+  final List<ReadingBook> books;
+  int healthChecks = 0;
+  int authentications = 0;
+
+  @override
+  Future<bool> checkHealth() async {
+    healthChecks++;
+    return true;
+  }
+
+  @override
+  Future<void> authenticate() async {
+    authentications++;
+  }
+
+  @override
+  Future<List<ReadingBook>> listBooks() async => books;
+
+  @override
+  Future<Uint8List> fetchCover(Uri uri) async => Uint8List(0);
 }
 
 class StubCoreClientFactory implements CoreClientFactory {
