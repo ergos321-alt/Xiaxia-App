@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,11 +76,14 @@ Future<TestHarness> createHarness({
 }
 
 class StubReadingApi implements ReadingApi {
-  StubReadingApi({this.books = const []});
+  StubReadingApi({List<ReadingBook> books = const [], this.failUpload = false})
+    : books = List.of(books);
 
   final List<ReadingBook> books;
+  final bool failUpload;
   int healthChecks = 0;
   int authentications = 0;
+  final List<String> deletedIds = [];
 
   @override
   Future<bool> checkHealth() async {
@@ -93,10 +97,62 @@ class StubReadingApi implements ReadingApi {
   }
 
   @override
-  Future<List<ReadingBook>> listBooks() async => books;
+  Future<Uint8List> createWebViewBootstrapBody() async =>
+      Uint8List.fromList(utf8.encode('assertion=widget-test-assertion'));
+
+  @override
+  Future<List<ReadingBook>> listBooks() async => List.unmodifiable(books);
 
   @override
   Future<Uint8List> fetchCover(Uri uri) async => Uint8List(0);
+
+  @override
+  Future<ReadingBook> uploadBook({
+    required String path,
+    required String filename,
+    ReadingUploadProgress? onProgress,
+  }) async {
+    if (failUpload) {
+      throw const ReadingApiException(ReadingFailureKind.unavailable);
+    }
+    onProgress?.call(1, 1);
+    final book = ReadingBook(
+      id: 'uploaded-${books.length + 1}',
+      title: filename,
+      author: null,
+      coverUri: null,
+      progressPercentage: 0,
+      textIndexStatus: ReadingTextIndexStatus.pending,
+      publicationReady: true,
+    );
+    books.add(book);
+    return book;
+  }
+
+  @override
+  Future<void> deleteBook(String id) async {
+    deletedIds.add(id);
+    books.removeWhere((book) => book.id == id);
+  }
+
+  @override
+  Future<void> prepareTextIndex(String id) async {
+    final index = books.indexWhere((book) => book.id == id);
+    if (index == -1) return;
+    books[index] = ReadingBook(
+      id: books[index].id,
+      title: books[index].title,
+      author: books[index].author,
+      coverUri: books[index].coverUri,
+      progressPercentage: books[index].progressPercentage,
+      textIndexStatus: ReadingTextIndexStatus.ready,
+      publicationReady: books[index].publicationReady,
+    );
+  }
+
+  @override
+  Uri readerUri(String bookId) =>
+      Uri.parse('https://xiaxia-reading-house.onrender.com/reader/$bookId');
 }
 
 class StubCoreClientFactory implements CoreClientFactory {

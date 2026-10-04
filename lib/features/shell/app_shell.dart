@@ -6,6 +6,7 @@ import '../chat/chat_page.dart';
 import '../home/home_page.dart';
 import '../reading/reading_controller.dart';
 import '../reading/reading_page.dart';
+import '../reading/reader_page.dart';
 import '../settings/connection_settings_sheet.dart';
 
 class AppShell extends StatefulWidget {
@@ -14,11 +15,13 @@ class AppShell extends StatefulWidget {
     required this.chatController,
     required this.connectionRepository,
     required this.readingController,
+    this.readingWebViewBuilder,
   });
 
   final ChatController chatController;
   final CoreConnectionRepository connectionRepository;
   final ReadingController readingController;
+  final ReadingWebViewBuilder? readingWebViewBuilder;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -32,7 +35,10 @@ class _AppShellState extends State<AppShell> {
   void _openReading() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ReadingPage(controller: widget.readingController),
+        builder: (_) => ReadingPage(
+          controller: widget.readingController,
+          readerWebViewBuilder: widget.readingWebViewBuilder,
+        ),
       ),
     );
   }

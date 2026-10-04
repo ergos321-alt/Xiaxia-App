@@ -1,3 +1,5 @@
+enum ReadingTextIndexStatus { pending, processing, ready, failed }
+
 class ReadingBook {
   const ReadingBook({
     required this.id,
@@ -5,6 +7,9 @@ class ReadingBook {
     required this.author,
     required this.coverUri,
     required this.progressPercentage,
+    this.textIndexStatus = ReadingTextIndexStatus.ready,
+    this.textIndexRetryable = false,
+    this.publicationReady = true,
   });
 
   final String id;
@@ -12,6 +17,9 @@ class ReadingBook {
   final String? author;
   final Uri? coverUri;
   final double? progressPercentage;
+  final ReadingTextIndexStatus textIndexStatus;
+  final bool textIndexRetryable;
+  final bool publicationReady;
 
   factory ReadingBook.fromJson(Map<String, dynamic> json, Uri baseUri) {
     final id = json['id'];
@@ -21,6 +29,12 @@ class ReadingBook {
     }
     final cover = json['cover_url'];
     final progress = json['progress_percentage'];
+    final textIndexStatus = switch (json['text_index_status']) {
+      'pending' => ReadingTextIndexStatus.pending,
+      'processing' => ReadingTextIndexStatus.processing,
+      'failed' => ReadingTextIndexStatus.failed,
+      _ => ReadingTextIndexStatus.ready,
+    };
     return ReadingBook(
       id: id,
       title: title,
@@ -31,6 +45,9 @@ class ReadingBook {
       progressPercentage: progress is num
           ? progress.toDouble().clamp(0, 100)
           : null,
+      textIndexStatus: textIndexStatus,
+      textIndexRetryable: json['text_index_retryable'] == true,
+      publicationReady: json['publication_ready'] != false,
     );
   }
 }

@@ -36,6 +36,13 @@ class ReadingController extends ChangeNotifier {
   int _generation = 0;
   ReadingState state = ReadingState.waking;
   List<ReadingBook> books = const [];
+  bool isUploading = false;
+  double? uploadProgress;
+  String? operationError;
+  final Set<String> _preparingBookIds = {};
+
+  bool isPreparingTextIndex(String bookId) =>
+      _preparingBookIds.contains(bookId);
 
   Future<void> enter() async {
     final generation = ++_generation;
@@ -88,6 +95,85 @@ class ReadingController extends ChangeNotifier {
   }
 
   Future<void> retry() => enter();
+
+  Uri readerUri(String bookId) => _api.readerUri(bookId);
+
+  Future<Uint8List> createWebViewBootstrapBody() =>
+      _api.createWebViewBootstrapBody();
+
+  Future<bool> uploadBook({
+    required String path,
+    required String filename,
+  }) async {
+    if (isUploading) return false;
+    isUploading = true;
+    uploadProgress = 0;
+    operationError = null;
+    notifyListeners();
+    var uploadCompleted = false;
+    try {
+      await _api.uploadBook(
+        path: path,
+        filename: filename,
+        onProgress: (sent, total) {
+          if (total <= 0) return;
+          uploadProgress = (sent / total).clamp(0, 1).toDouble();
+          notifyListeners();
+        },
+      );
+      uploadCompleted = true;
+      books = await _api.listBooks();
+      return true;
+    } on Exception {
+      operationError = uploadCompleted
+          ? '上传已完成，但书架刷新失败；返回书架后可重试刷新。'
+          : '这本 EPUB 暂时没有上架成功，请稍后重试。';
+      return false;
+    } finally {
+      isUploading = false;
+      uploadProgress = null;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteBook(String id) async {
+    operationError = null;
+    try {
+      await _api.deleteBook(id);
+      books = await _api.listBooks();
+      notifyListeners();
+      return true;
+    } on Exception {
+      operationError = '暂时无法删除这本书，请确认网络后重试。';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> prepareTextIndex(String id) async {
+    if (!_preparingBookIds.add(id)) return false;
+    operationError = null;
+    notifyListeners();
+    var completed = false;
+    try {
+      await _api.prepareTextIndex(id);
+      completed = true;
+    } on ReadingApiException catch (error) {
+      operationError = error.message ?? '暂时无法整理这本书。';
+    } on Exception {
+      operationError = '暂时无法整理这本书。';
+    }
+    try {
+      books = await _api.listBooks();
+    } on Exception {
+      operationError ??= '整理请求已发送，但书架状态暂时无法刷新。';
+      completed = false;
+    } finally {
+      _preparingBookIds.remove(id);
+      notifyListeners();
+    }
+    return completed;
+  }
 
   Future<void> cancel() async {
     _generation++;
