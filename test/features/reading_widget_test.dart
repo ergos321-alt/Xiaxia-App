@@ -7,10 +7,23 @@ import 'package:xiaxia_app/app/xiaxia_app.dart';
 import 'package:xiaxia_app/features/reading/reading_api.dart';
 import 'package:xiaxia_app/features/reading/reading_models.dart';
 import 'package:xiaxia_app/features/reading/reading_page.dart';
+import 'package:xiaxia_app/features/reading/reader_page.dart';
 
 import '../test_support.dart';
 
 void main() {
+  test('annotations overview reuses the existing same-origin reader route', () {
+    final readerUri = Uri.parse(
+      'https://xiaxia-reading-house.onrender.com/reader/book-1',
+    );
+    expect(
+      ReaderPage.annotationsOverviewUriFor(readerUri),
+      Uri.parse(
+        'https://xiaxia-reading-house.onrender.com/reader/book-1/annotations',
+      ),
+    );
+  });
+
   testWidgets(
     'book opens the shared reader URL and Back returns through bookshelf to Home',
     (tester) async {

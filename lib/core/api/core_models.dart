@@ -1,8 +1,31 @@
+enum ChatModelProfile {
+  gpt6Sol('gpt-6-sol', 'GPT-6 Sol'),
+  gpt56Sol('gpt-5.6-sol', 'GPT-5.6 Sol'),
+  qwen('qwen', 'Qwen Flash'),
+  grok43('grok-4.3', 'Grok 4.3'),
+  grok47('grok-4.7', 'Grok 4.7（旧会话）');
+
+  static const selectable = <ChatModelProfile>[gpt6Sol, gpt56Sol, qwen, grok43];
+
+  const ChatModelProfile(this.id, this.label);
+
+  final String id;
+  final String label;
+
+  static ChatModelProfile fromId(String? id) => ChatModelProfile.values
+      .firstWhere((profile) => profile.id == id, orElse: () => gpt56Sol);
+}
+
 class CoreChatRequest {
-  const CoreChatRequest({required this.message, required this.conversationId});
+  const CoreChatRequest({
+    required this.message,
+    required this.conversationId,
+    this.modelProfile = ChatModelProfile.gpt56Sol,
+  });
 
   final String message;
   final String? conversationId;
+  final ChatModelProfile modelProfile;
 }
 
 class CoreChatReply {
@@ -10,12 +33,18 @@ class CoreChatReply {
     required this.reply,
     required this.conversationId,
     required this.requestId,
+    this.modelProfile,
+    this.provider,
+    this.model,
     this.diagnostics = const CoreReplyDiagnostics(),
   });
 
   final String reply;
   final String conversationId;
   final String requestId;
+  final ChatModelProfile? modelProfile;
+  final String? provider;
+  final String? model;
   final CoreReplyDiagnostics diagnostics;
 
   CoreChatReply copyWith({CoreReplyDiagnostics? diagnostics}) {
@@ -23,6 +52,9 @@ class CoreChatReply {
       reply: reply,
       conversationId: conversationId,
       requestId: requestId,
+      modelProfile: modelProfile,
+      provider: provider,
+      model: model,
       diagnostics: diagnostics ?? this.diagnostics,
     );
   }
@@ -33,6 +65,8 @@ class CoreReplyDiagnostics {
   const CoreReplyDiagnostics({
     this.httpStatus,
     this.headerRequestId,
+    this.modelProfile,
+    this.provider,
     this.model,
     this.memoryRetrievedCount,
     this.memoryDegraded = false,
@@ -40,6 +74,8 @@ class CoreReplyDiagnostics {
 
   final int? httpStatus;
   final String? headerRequestId;
+  final String? modelProfile;
+  final String? provider;
   final String? model;
   final int? memoryRetrievedCount;
   final bool memoryDegraded;

@@ -23,6 +23,10 @@ class ChatController extends ChangeNotifier {
   String? _coreConversationId;
   bool _sending = false;
   bool _refreshingProactive = false;
+  ChatModelProfile _selectedModelProfile = ChatModelProfile.gpt56Sol;
+  ChatModelProfile? _inFlightModelProfile;
+  ChatModelProfile? _lastActualModelProfile;
+  final Map<String, ChatModelProfile> _messageModelProfiles = {};
   String? _errorMessage;
   String? _failedMessageId;
   CoreIntegrationReceipt? _lastIntegrationReceipt;
@@ -35,19 +39,31 @@ class ChatController extends ChangeNotifier {
   bool get canSend => !_sending;
   String? get coreConversationId => _coreConversationId;
   CoreIntegrationReceipt? get lastIntegrationReceipt => _lastIntegrationReceipt;
+  ChatModelProfile get selectedModelProfile => _selectedModelProfile;
+  ChatModelProfile? get inFlightModelProfile => _inFlightModelProfile;
+  ChatModelProfile? get lastActualModelProfile => _lastActualModelProfile;
 
   Future<void> initialize() async {
     final stored = await _store.load();
     _coreConversationId = stored.coreConversationId;
+    _selectedModelProfile = stored.modelProfile;
     _messages
       ..clear()
       ..addAll(stored.messages);
     notifyListeners();
   }
 
+  Future<void> selectModelProfile(ChatModelProfile profile) async {
+    if (_selectedModelProfile == profile) return;
+    _selectedModelProfile = profile;
+    await _persist();
+    notifyListeners();
+  }
+
   Future<void> send(String rawText) async {
     final text = rawText.trim();
     if (text.isEmpty || !canSend) return;
+    final requestProfile = _selectedModelProfile;
 
     final message = ChatMessage(
       id: _newId('user'),
@@ -57,11 +73,12 @@ class ChatController extends ChangeNotifier {
       deliveryState: DeliveryState.sending,
     );
     _messages.add(message);
+    _messageModelProfiles[message.id] = requestProfile;
     _errorMessage = null;
     _failedMessageId = null;
     await _persist();
     notifyListeners();
-    await _requestReply(message);
+    await _requestReply(message, requestProfile);
   }
 
   Future<void> retry() async {
@@ -69,7 +86,10 @@ class ChatController extends ChangeNotifier {
     if (failedId == null || !canSend) return;
     final message = _messages.where((item) => item.id == failedId).firstOrNull;
     if (message == null) return;
-    await _requestReply(message.copyWith(deliveryState: DeliveryState.sending));
+    await _requestReply(
+      message.copyWith(deliveryState: DeliveryState.sending),
+      _messageModelProfiles[failedId] ?? _selectedModelProfile,
+    );
   }
 
   Future<void> refreshProactive() async {
@@ -125,9 +145,13 @@ class ChatController extends ChangeNotifier {
     return latest;
   }
 
-  Future<void> _requestReply(ChatMessage userMessage) async {
+  Future<void> _requestReply(
+    ChatMessage userMessage,
+    ChatModelProfile requestProfile,
+  ) async {
     _replace(userMessage.copyWith(deliveryState: DeliveryState.sending));
     _sending = true;
+    _inFlightModelProfile = requestProfile;
     _errorMessage = null;
     notifyListeners();
 
@@ -145,6 +169,7 @@ class ChatController extends ChangeNotifier {
         CoreChatRequest(
           message: userMessage.text,
           conversationId: _coreConversationId,
+          modelProfile: requestProfile,
         ),
       );
       _coreConversationId = reply.conversationId;
@@ -153,7 +178,11 @@ class ChatController extends ChangeNotifier {
         conversationId: reply.conversationId,
         requestId: reply.requestId,
         replyNonEmpty: reply.reply.trim().isNotEmpty,
+        modelProfile: reply.modelProfile,
+        provider: reply.provider,
+        model: reply.model,
       );
+      _lastActualModelProfile = reply.modelProfile;
       if (kDebugMode) {
         debugPrint(
           'Core integration receipt: '
@@ -184,6 +213,7 @@ class ChatController extends ChangeNotifier {
     } finally {
       client?.close();
       _sending = false;
+      _inFlightModelProfile = null;
       await _persist();
       notifyListeners();
     }
@@ -198,6 +228,7 @@ class ChatController extends ChangeNotifier {
     StoredConversation(
       coreConversationId: _coreConversationId,
       messages: _messages,
+      modelProfile: _selectedModelProfile,
     ),
   );
 
@@ -212,12 +243,18 @@ class CoreIntegrationReceipt {
     required this.conversationId,
     required this.requestId,
     required this.replyNonEmpty,
+    this.modelProfile,
+    this.provider,
+    this.model,
   });
 
   final int? httpStatus;
   final String conversationId;
   final String requestId;
   final bool replyNonEmpty;
+  final ChatModelProfile? modelProfile;
+  final String? provider;
+  final String? model;
 }
 
 extension _FirstOrNull<T> on Iterable<T> {

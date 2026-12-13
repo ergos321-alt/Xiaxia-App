@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -172,6 +173,7 @@ class StubCoreClient implements CoreClient {
   });
   CoreChatReply? reply;
   CoreClientException? error;
+  Completer<CoreChatReply>? pendingReply;
   List<CoreProactiveMessage> proactiveMessages;
   LifeRuntimeStatusSnapshot? lifeStatus;
   CoreChatRequest? lastRequest;
@@ -184,11 +186,16 @@ class StubCoreClient implements CoreClient {
     requests.add(request);
     final failure = error;
     if (failure != null) throw failure;
+    final pending = pendingReply;
+    if (pending != null) return pending.future;
     return reply ??
         CoreChatReply(
           reply: '我在。',
           conversationId: request.conversationId ?? 'core-conversation-1',
           requestId: 'request-${requests.length}',
+          modelProfile: request.modelProfile,
+          provider: 'mock-provider',
+          model: request.modelProfile.id,
         );
   }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../core/api/core_models.dart';
 import '../../design_system/xiaxia_tokens.dart';
 import '../../domain/chat/chat_message.dart';
 import 'chat_controller.dart';
@@ -88,6 +90,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             onOpenSettings: widget.onOpenSettings,
             onRefresh: controller.refreshProactive,
             refreshing: controller.refreshingProactive,
+            selectedProfile: controller.selectedModelProfile,
+            inFlightProfile: controller.inFlightModelProfile,
+            lastActualProfile: controller.lastActualModelProfile,
+            onSelectProfile: controller.selectModelProfile,
           ),
           const Divider(height: 1),
           Expanded(
@@ -133,11 +139,19 @@ class _ChatHeader extends StatelessWidget {
     required this.onOpenSettings,
     required this.onRefresh,
     required this.refreshing,
+    required this.selectedProfile,
+    required this.inFlightProfile,
+    required this.lastActualProfile,
+    required this.onSelectProfile,
   });
 
   final VoidCallback onOpenSettings;
   final VoidCallback onRefresh;
   final bool refreshing;
+  final ChatModelProfile selectedProfile;
+  final ChatModelProfile? inFlightProfile;
+  final ChatModelProfile? lastActualProfile;
+  final ValueChanged<ChatModelProfile> onSelectProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +179,63 @@ class _ChatHeader extends StatelessWidget {
           ),
           const SizedBox(width: XiaxiaSpacing.sm),
           Expanded(
-            child: Text('夏夏', style: Theme.of(context).textTheme.titleMedium),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('夏夏', style: Theme.of(context).textTheme.titleMedium),
+                PopupMenuButton<ChatModelProfile>(
+                  key: const Key('model-profile-selector'),
+                  tooltip: '选择模型',
+                  onSelected: onSelectProfile,
+                  itemBuilder: (context) => ChatModelProfile.selectable
+                      .map(
+                        (profile) => PopupMenuItem<ChatModelProfile>(
+                          value: profile,
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(profile.label)),
+                              if (profile == selectedProfile)
+                                const Icon(Icons.check_rounded, size: 18),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(growable: false),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          selectedProfile.label,
+                          key: const Key('selected-model-profile'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                        ),
+                        Icon(
+                          Icons.expand_more_rounded,
+                          size: 18,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (inFlightProfile != null || lastActualProfile != null)
+                  Text(
+                    inFlightProfile == null
+                        ? '上轮实际：${lastActualProfile!.label}'
+                        : '本轮：${inFlightProfile!.label}',
+                    key: const Key('actual-model-profile-status'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+              ],
+            ),
           ),
           IconButton(
             key: const Key('refresh-proactive-messages'),
@@ -265,6 +335,19 @@ class _MessageLine extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(time, style: Theme.of(context).textTheme.bodySmall),
+                IconButton(
+                  key: Key('copy-message-${message.id}'),
+                  tooltip: '复制消息',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: message.text));
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(const SnackBar(content: Text('已复制')));
+                  },
+                  icon: const Icon(Icons.copy_rounded, size: 16),
+                ),
                 if (message.deliveryState == DeliveryState.sending) ...[
                   const SizedBox(width: 6),
                   const SizedBox(

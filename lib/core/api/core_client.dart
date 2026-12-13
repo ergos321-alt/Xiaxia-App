@@ -19,8 +19,13 @@ abstract interface class CoreClientFactory {
 enum CoreFailureKind {
   missingConfiguration,
   authentication,
+  modelAuthentication,
+  missingModelCredential,
   invalidRequest,
   modelUnavailable,
+  rateLimit,
+  insufficientCredits,
+  modelRoutingMismatch,
   unavailable,
   timeout,
   malformedResponse,

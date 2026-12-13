@@ -29,6 +29,9 @@ void main() {
             'reply': 'reply-${received.length}',
             'conversation_id': 'core-issued-id',
             'request_id': 'request-${received.length}',
+            'model_profile': 'gpt-5.6-sol',
+            'provider': 'openai-codex',
+            'model': 'gpt-5.6-sol',
           }),
         );
       await request.response.close();
@@ -47,15 +50,16 @@ void main() {
         const CoreChatRequest(message: '第一句', conversationId: null),
       );
       await client.sendChat(
-        CoreChatRequest(
-          message: '第二句',
-          conversationId: first.conversationId,
-        ),
+        CoreChatRequest(message: '第二句', conversationId: first.conversationId),
       );
 
       expect(received, [
-        {'message': '第一句'},
-        {'message': '第二句', 'conversation_id': 'core-issued-id'},
+        {'message': '第一句', 'model_profile': 'gpt-5.6-sol'},
+        {
+          'message': '第二句',
+          'model_profile': 'gpt-5.6-sol',
+          'conversation_id': 'core-issued-id',
+        },
       ]);
     } finally {
       client.close();

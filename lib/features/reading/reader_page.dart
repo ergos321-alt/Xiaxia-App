@@ -27,6 +27,9 @@ class ReaderPage extends StatelessWidget {
   final ReadingBook book;
   final ReadingWebViewBuilder? webViewBuilder;
 
+  static Uri annotationsOverviewUriFor(Uri readerUri) =>
+      readerUri.resolve('${readerUri.path}/annotations');
+
   @override
   Widget build(BuildContext context) {
     final uri = controller.readerUri(book.id);
@@ -81,6 +84,8 @@ class _FoliateWebViewState extends State<_FoliateWebView> {
   Uri get _readingOrigin =>
       widget.readerUri.replace(path: '', query: '', fragment: '');
   Uri get _bootstrapUri => _readingOrigin.resolve('/api/app/bootstrap');
+  Uri get _annotationsOverviewUri =>
+      ReaderPage.annotationsOverviewUriFor(widget.readerUri);
 
   @override
   void initState() {
@@ -142,7 +147,9 @@ class _FoliateWebViewState extends State<_FoliateWebView> {
       widget.onRequestClose();
       return NavigationDecision.prevent;
     }
-    if (uri.path == _bootstrapUri.path || uri.path == widget.readerUri.path) {
+    if (uri.path == _bootstrapUri.path ||
+        uri.path == widget.readerUri.path ||
+        uri.path == _annotationsOverviewUri.path) {
       return NavigationDecision.navigate;
     }
     return NavigationDecision.prevent;
@@ -167,10 +174,38 @@ class _FoliateWebViewState extends State<_FoliateWebView> {
       return;
     }
     if (uri?.origin == widget.readerUri.origin &&
-        uri?.path == widget.readerUri.path) {
+        (uri?.path == widget.readerUri.path ||
+            uri?.path == _annotationsOverviewUri.path)) {
       _loadTimeout?.cancel();
       _renewalInFlight = false;
       setState(() => _loading = false);
+      if (uri?.path == widget.readerUri.path) {
+        unawaited(_applyPortraitReadingMargins());
+      }
+    }
+  }
+
+  Future<void> _applyPortraitReadingMargins() async {
+    try {
+      await _webViewController.runJavaScript('''
+        (() => {
+          const host = document.querySelector('.reading-house-foliate-view');
+          if (!host || host.dataset.xiaxiaPortraitMargins === 'ready') return;
+          host.dataset.xiaxiaPortraitMargins = 'ready';
+          const addPortraitMargins = (doc) => {
+            if (!doc?.head || doc.getElementById('xiaxia-phone-portrait-margins')) return;
+            const style = doc.createElement('style');
+            style.id = 'xiaxia-phone-portrait-margins';
+            style.textContent = '@media (max-width: 620px) and (orientation: portrait) { body { padding-left: .65rem !important; padding-right: .65rem !important; } }';
+            doc.head.appendChild(style);
+          };
+          const view = host;
+          view.addEventListener('load', (event) => addPortraitMargins(event.detail?.doc));
+          for (const content of view.renderer?.getContents?.() || []) addPortraitMargins(content.doc);
+        })();
+      ''');
+    } on Exception {
+      // The Reader still works with its native margins if the optional override fails.
     }
   }
 

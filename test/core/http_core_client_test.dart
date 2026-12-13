@@ -36,7 +36,10 @@ void main() {
           expect(incoming.url.path, '/v1/chat');
           expect(incoming.method, 'POST');
           expect(incoming.headers['Authorization'], 'Bearer secret');
-          expect(jsonDecode(incoming.body), {'message': '今天有点累。'});
+          expect(jsonDecode(incoming.body), {
+            'message': '今天有点累。',
+            'model_profile': 'gpt-5.6-sol',
+          });
           return _chatResponse();
         }),
       );
@@ -59,6 +62,7 @@ void main() {
         httpClient: MockClient((incoming) async {
           expect(jsonDecode(incoming.body), {
             'message': '继续',
+            'model_profile': 'gpt-5.6-sol',
             'conversation_id': 'core-conversation-1',
           });
           return _chatResponse();
@@ -90,7 +94,9 @@ void main() {
       );
       expect(reply.diagnostics.headerRequestId, 'request-1');
       expect(reply.diagnostics.httpStatus, 200);
-      expect(reply.diagnostics.model, 'qwen-flash');
+      expect(reply.diagnostics.modelProfile, 'gpt-5.6-sol');
+      expect(reply.diagnostics.provider, 'openai-codex');
+      expect(reply.diagnostics.model, 'gpt-5.6-sol');
       expect(reply.diagnostics.memoryRetrievedCount, 6);
       expect(reply.diagnostics.memoryDegraded, isTrue);
       expect(reply.reply, isNotEmpty);
@@ -134,6 +140,109 @@ void main() {
     expect(error.kind, CoreFailureKind.modelUnavailable);
     expect(error.statusCode, 502);
     expect(error.userMessage, isNot(contains('upstream')));
+  });
+
+  test(
+    'maps model-specific Core failure codes without exposing details',
+    () async {
+      const expected = {
+        'missing_credential': CoreFailureKind.missingModelCredential,
+        'provider_unavailable': CoreFailureKind.modelUnavailable,
+        'authentication_failure': CoreFailureKind.modelAuthentication,
+        'rate_limit': CoreFailureKind.rateLimit,
+        'insufficient_credits': CoreFailureKind.insufficientCredits,
+        'upstream_timeout': CoreFailureKind.timeout,
+      };
+      for (final entry in expected.entries) {
+        final client = _client(
+          config,
+          (_) async => http.Response(
+            jsonEncode({
+              'detail': {
+                'code': entry.key,
+                'message': 'private upstream detail',
+              },
+            }),
+            503,
+          ),
+        );
+
+        final error = await _captureFailure(client);
+        expect(error.kind, entry.value, reason: entry.key);
+        expect(error.userMessage, isNot(contains('private upstream detail')));
+        client.close();
+      }
+    },
+  );
+
+  test(
+    'Grok profile is sent as a logical profile and actual metadata is read',
+    () async {
+      final client = HttpCoreClient(
+        config: config,
+        adapter: const ProductionCoreContractAdapter(),
+        httpClient: MockClient((incoming) async {
+          expect(jsonDecode(incoming.body), {
+            'message': 'hello',
+            'model_profile': 'grok-4.7',
+          });
+          return _chatResponse(
+            profile: 'grok-4.7',
+            provider: 'xai',
+            model: 'grok-4.7',
+          );
+        }),
+      );
+
+      final reply = await client.sendChat(
+        const CoreChatRequest(
+          message: 'hello',
+          conversationId: null,
+          modelProfile: ChatModelProfile.grok47,
+        ),
+      );
+
+      expect(reply.modelProfile, ChatModelProfile.grok47);
+      expect(reply.provider, 'xai');
+      expect(reply.model, 'grok-4.7');
+      client.close();
+    },
+  );
+
+  test('rejects missing or mismatched actual model metadata', () async {
+    final missing = _client(
+      config,
+      (_) async => http.Response(
+        jsonEncode({
+          'reply': 'unconfirmed',
+          'conversation_id': 'conversation',
+          'request_id': 'request-1',
+        }),
+        200,
+      ),
+    );
+    expect(
+      (await _captureFailure(missing)).kind,
+      CoreFailureKind.modelRoutingMismatch,
+    );
+
+    final mismatch = HttpCoreClient(
+      config: config,
+      adapter: const ProductionCoreContractAdapter(),
+      httpClient: MockClient(
+        (_) async => _chatResponse(
+          profile: 'qwen',
+          provider: 'custom',
+          model: 'qwen-flash',
+        ),
+      ),
+    );
+    expect(
+      (await _captureFailure(mismatch)).kind,
+      CoreFailureKind.modelRoutingMismatch,
+    );
+    missing.close();
+    mismatch.close();
   });
 
   test('maps other unavailable Core responses', () async {
@@ -186,6 +295,9 @@ void main() {
           'reply': 'hello',
           'conversation_id': 'conversation',
           'request_id': 'body-request',
+          'model_profile': 'gpt-5.6-sol',
+          'provider': 'openai-codex',
+          'model': 'gpt-5.6-sol',
         }),
         200,
         headers: {'x-request-id': 'header-request'},
@@ -323,18 +435,28 @@ Future<CoreClientException> _captureFailure(HttpCoreClient client) async {
   throw TestFailure('Expected CoreClientException');
 }
 
-http.Response _chatResponse({bool memoryDegraded = false}) {
+http.Response _chatResponse({
+  bool memoryDegraded = false,
+  String profile = 'gpt-5.6-sol',
+  String provider = 'openai-codex',
+  String model = 'gpt-5.6-sol',
+}) {
   return http.Response(
     jsonEncode({
       'reply': '那就先慢一点，我在。',
       'conversation_id': 'core-conversation-1',
       'request_id': 'request-1',
+      'model_profile': profile,
+      'provider': provider,
+      'model': model,
     }),
     200,
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'x-request-id': 'request-1',
-      'x-model': 'qwen-flash',
+      'x-model-profile': profile,
+      'x-model-provider': provider,
+      'x-model': model,
       'x-memory-retrieved-count': '6',
       'x-memory-degraded': memoryDegraded.toString(),
     },

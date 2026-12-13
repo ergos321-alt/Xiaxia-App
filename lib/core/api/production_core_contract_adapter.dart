@@ -41,6 +41,7 @@ class ProductionCoreContractAdapter
     final conversationId = request.conversationId?.trim();
     return <String, Object?>{
       'message': message,
+      'model_profile': request.modelProfile.id,
       if (conversationId != null && conversationId.isNotEmpty)
         'conversation_id': conversationId,
     };
@@ -55,6 +56,9 @@ class ProductionCoreContractAdapter
       reply: reply,
       conversationId: conversationId,
       requestId: requestId,
+      modelProfile: _optionalModelProfile(json['model_profile']),
+      provider: _optionalString(json, 'provider'),
+      model: _optionalString(json, 'model'),
     );
   }
 
@@ -191,5 +195,16 @@ class ProductionCoreContractAdapter
       throw FormatException('Malformed string: $key');
     }
     return value.trim();
+  }
+
+  static ChatModelProfile? _optionalModelProfile(Object? value) {
+    if (value == null) return null;
+    if (value is! String) {
+      throw const FormatException('Malformed model_profile');
+    }
+    for (final profile in ChatModelProfile.values) {
+      if (profile.id == value) return profile;
+    }
+    throw const FormatException('Unknown model_profile in response');
   }
 }

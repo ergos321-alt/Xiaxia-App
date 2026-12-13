@@ -46,6 +46,8 @@ class HttpCoreClient implements CoreClient {
           )
           .timeout(timeout);
 
+      final modelFailure = _modelFailure(response);
+      if (modelFailure != null) throw modelFailure;
       if (response.statusCode == 401 || response.statusCode == 403) {
         throw CoreClientException(
           CoreFailureKind.authentication,
@@ -58,14 +60,6 @@ class HttpCoreClient implements CoreClient {
           CoreFailureKind.invalidRequest,
           '这条消息没有被 Core 接受，请修改后再试。',
           statusCode: 422,
-        );
-      }
-      if (response.statusCode == 502 &&
-          _isModelUnavailable(response.bodyBytes)) {
-        throw const CoreClientException(
-          CoreFailureKind.modelUnavailable,
-          '夏夏暂时无法回应，可以稍后再试。',
-          statusCode: 502,
         );
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -81,6 +75,7 @@ class HttpCoreClient implements CoreClient {
         throw const FormatException('Response root is not an object');
       }
       final reply = _adapter.decodeReply(decoded);
+      _validateActualModel(request.modelProfile, reply, response);
       final headerRequestId = _nonBlankHeader(response, 'x-request-id');
       if (headerRequestId != null && headerRequestId != reply.requestId) {
         throw const FormatException('Request ID header/body mismatch');
@@ -89,6 +84,8 @@ class HttpCoreClient implements CoreClient {
         diagnostics: CoreReplyDiagnostics(
           httpStatus: response.statusCode,
           headerRequestId: headerRequestId,
+          modelProfile: _nonBlankHeader(response, 'x-model-profile'),
+          provider: _nonBlankHeader(response, 'x-model-provider'),
           model: _nonBlankHeader(response, 'x-model'),
           memoryRetrievedCount: int.tryParse(
             _nonBlankHeader(response, 'x-memory-retrieved-count') ?? '',
@@ -261,15 +258,70 @@ class HttpCoreClient implements CoreClient {
     return value == null || value.isEmpty ? null : value;
   }
 
-  static bool _isModelUnavailable(List<int> bodyBytes) {
+  static CoreClientException? _modelFailure(http.Response response) {
+    final code = _errorCode(response.bodyBytes);
+    final kind = switch (code) {
+      'missing_credential' => CoreFailureKind.missingModelCredential,
+      'provider_unavailable' ||
+      'model_unavailable' => CoreFailureKind.modelUnavailable,
+      'authentication_failure' => CoreFailureKind.modelAuthentication,
+      'rate_limit' => CoreFailureKind.rateLimit,
+      'insufficient_credits' => CoreFailureKind.insufficientCredits,
+      'upstream_timeout' => CoreFailureKind.timeout,
+      'tool_execution_failure' => CoreFailureKind.modelUnavailable,
+      _ => null,
+    };
+    if (kind == null) return null;
+    final message = switch (kind) {
+      CoreFailureKind.missingModelCredential => '该模型暂未配置，请稍后再试。',
+      CoreFailureKind.modelAuthentication => '该模型暂时无法完成鉴权，请稍后再试。',
+      CoreFailureKind.rateLimit => '该模型请求较忙，请稍后再试。',
+      CoreFailureKind.insufficientCredits => '该模型当前额度不足，请选择其他模型或稍后再试。',
+      CoreFailureKind.timeout => '该模型回应超时，可以重试。',
+      _ => '该模型当前不可用，可以稍后重试。',
+    };
+    return CoreClientException(kind, message, statusCode: response.statusCode);
+  }
+
+  static String? _errorCode(List<int> bodyBytes) {
     try {
       final decoded = jsonDecode(utf8.decode(bodyBytes));
-      if (decoded is! Map<String, dynamic>) return false;
+      if (decoded is! Map<String, dynamic>) return null;
       final detail = decoded['detail'];
-      return detail is Map<String, dynamic> &&
-          detail['code'] == 'model_unavailable';
+      if (detail is! Map<String, dynamic>) return null;
+      final code = detail['code'];
+      return code is String ? code : null;
     } on FormatException {
-      return false;
+      return null;
+    }
+  }
+
+  static void _validateActualModel(
+    ChatModelProfile requested,
+    CoreChatReply reply,
+    http.Response response,
+  ) {
+    final headerProfile = _nonBlankHeader(response, 'x-model-profile');
+    final headerProvider = _nonBlankHeader(response, 'x-model-provider');
+    final headerModel = _nonBlankHeader(response, 'x-model');
+    final profile = reply.modelProfile;
+    final provider = reply.provider;
+    final model = reply.model;
+    final metadataMatches =
+        profile == requested &&
+        provider != null &&
+        provider.isNotEmpty &&
+        model != null &&
+        model.isNotEmpty &&
+        (headerProfile == null || headerProfile == requested.id) &&
+        (headerProvider == null || headerProvider == provider) &&
+        (headerModel == null || headerModel == model);
+    if (!metadataMatches) {
+      throw CoreClientException(
+        CoreFailureKind.modelRoutingMismatch,
+        'Core 未确认本轮实际使用的模型，消息没有按所选模型确认。',
+        statusCode: response.statusCode,
+      );
     }
   }
 }
