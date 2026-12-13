@@ -4,6 +4,8 @@ import '../../core/config/core_connection_repository.dart';
 import '../chat/chat_controller.dart';
 import '../chat/chat_page.dart';
 import '../home/home_page.dart';
+import '../reading/reading_controller.dart';
+import '../reading/reading_page.dart';
 import '../settings/connection_settings_sheet.dart';
 
 class AppShell extends StatefulWidget {
@@ -11,10 +13,12 @@ class AppShell extends StatefulWidget {
     super.key,
     required this.chatController,
     required this.connectionRepository,
+    required this.readingController,
   });
 
   final ChatController chatController;
   final CoreConnectionRepository connectionRepository;
+  final ReadingController readingController;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -25,11 +29,20 @@ class _AppShellState extends State<AppShell> {
 
   void _openChat() => setState(() => _index = 1);
 
+  void _openReading() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReadingPage(controller: widget.readingController),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
       HomePage(
         onOpenChat: _openChat,
+        onOpenReading: _openReading,
         connectionRepository: widget.connectionRepository,
       ),
       ChatPage(

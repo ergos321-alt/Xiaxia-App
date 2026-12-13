@@ -8,6 +8,8 @@ import 'core/config/core_connection_repository.dart';
 import 'core/config/secure_token_store.dart';
 import 'core/persistence/conversation_store.dart';
 import 'features/chat/chat_controller.dart';
+import 'features/reading/reading_api.dart';
+import 'features/reading/reading_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +23,9 @@ Future<void> main() async {
     connectionRepository: connectionRepository,
     clientFactory: const ProductionCoreClientFactory(),
   );
+  final readingController = ReadingController(
+    api: HttpReadingApiClient(connectionRepository: connectionRepository),
+  );
   await chatController.initialize();
 
   SystemChrome.setSystemUIOverlayStyle(
@@ -33,6 +38,7 @@ Future<void> main() async {
     XiaxiaApp(
       chatController: chatController,
       connectionRepository: connectionRepository,
+      readingController: readingController,
     ),
   );
 }

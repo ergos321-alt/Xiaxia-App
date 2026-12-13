@@ -10,11 +10,13 @@ class HomePage extends StatelessWidget {
   const HomePage({
     super.key,
     required this.onOpenChat,
+    required this.onOpenReading,
     required this.connectionRepository,
     this.presence,
   });
 
   final VoidCallback onOpenChat;
+  final VoidCallback onOpenReading;
   final CoreConnectionRepository connectionRepository;
   final PresenceState? presence;
 
@@ -68,10 +70,12 @@ class HomePage extends StatelessWidget {
                   onTap: onOpenChat,
                 ),
                 const Divider(height: 1),
-                const _LifeRow(
+                _LifeRow(
+                  key: const Key('open-reading-row'),
                   icon: Icons.menu_book_outlined,
                   title: '一起读',
-                  subtitle: 'Reading House · 预留',
+                  subtitle: 'Reading House · 共享书架',
+                  onTap: onOpenReading,
                 ),
                 const Divider(height: 1),
                 const _LifeRow(

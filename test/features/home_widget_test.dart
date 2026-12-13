@@ -11,6 +11,7 @@ void main() {
       XiaxiaApp(
         chatController: harness.controller,
         connectionRepository: harness.repository,
+        readingController: harness.readingController,
         themeMode: ThemeMode.light,
       ),
     );
